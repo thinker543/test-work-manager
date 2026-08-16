@@ -163,3 +163,52 @@ class DiffTask(Base):
     status = Column(String(20), default="idle", comment="状态(idle/pre_done/done)")
     created_at = Column(DateTime, default=datetime.now, comment="创建时间")
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now, comment="更新时间")
+
+# ================= 日志源配置表 =================
+class LogSource(Base):
+    __tablename__ = "log_sources"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    name = Column(String(100), nullable=False, comment="名称")
+    source_type = Column(String(20), nullable=False, comment="类型(local/ssh)")
+    host = Column(String(200), nullable=True, comment="主机地址(SSH)")
+    port = Column(Integer, default=22, comment="端口(SSH)")
+    username = Column(String(100), nullable=True, comment="用户名(SSH)")
+    password = Column(String(255), nullable=True, comment="密码(SSH)")
+    key_path = Column(String(500), nullable=True, comment="密钥路径(SSH)")
+    log_paths = Column(Text, nullable=True, comment="日志文件路径(JSON数组)")
+    created_at = Column(DateTime, default=datetime.now, comment="创建时间")
+
+# ================= 日志采集记录表 =================
+class LogCollection(Base):
+    __tablename__ = "log_collections"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    source_ids = Column(Text, nullable=False, comment="采集的源ID列表(JSON)")
+    mode = Column(String(20), nullable=False, comment="采集模式(time/keyword/both)")
+    start_time = Column(String(50), nullable=True, comment="开始时间")
+    end_time = Column(String(50), nullable=True, comment="结束时间")
+    keyword = Column(String(500), nullable=True, comment="关键字")
+    results = Column(Text, nullable=True, comment="采集结果(JSON)")
+    status = Column(String(20), default="running", comment="状态(running/done/failed)")
+    error_msg = Column(Text, nullable=True, comment="错误信息")
+    created_at = Column(DateTime, default=datetime.now, comment="采集时间")
+
+# ================= 前置条件检查组 =================
+class PreconditionGroup(Base):
+    __tablename__ = "precondition_groups"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    name = Column(String(100), nullable=False, comment="组名称")
+    description = Column(Text, nullable=True, comment="描述")
+    sort_order = Column(Integer, default=0, comment="排序")
+    created_at = Column(DateTime, default=datetime.now, comment="创建时间")
+
+# ================= 前置条件检查项 =================
+class PreconditionCheck(Base):
+    __tablename__ = "precondition_checks"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    group_id = Column(Integer, nullable=False, comment="所属检查组ID")
+    name = Column(String(200), nullable=False, comment="检查项名称")
+    check_type = Column(String(20), nullable=False, comment="类型(db/api)")
+    config = Column(Text, nullable=True, comment="配置(JSON)")
+    expected = Column(Text, nullable=True, comment="期望描述")
+    sort_order = Column(Integer, default=0, comment="排序")
+    created_at = Column(DateTime, default=datetime.now, comment="创建时间")

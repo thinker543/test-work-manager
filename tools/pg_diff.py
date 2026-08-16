@@ -158,20 +158,20 @@ def task_snapshot_pre(task_id):
     from app import get_db
     from core.services.pg_diff_service import PgDiffService
     db = next(get_db())
-    task = db.query(DiffTask).get(task_id)
-    conn = db.query(DbConnection).get(task.conn_id)
-    db.close()
-
-    if not task or not conn:
-        return jsonify({"error": "任务或连接不存在"}), 404
-
-    db_conf = {
-        "host": conn.host, "port": conn.port,
-        "dbname": conn.dbname, "user": conn.user, "password": conn.password,
-    }
-    watch_tables = json.loads(task.watch_tables) if task.watch_tables else []
-
     try:
+        task = db.query(DiffTask).get(task_id)
+        conn = db.query(DbConnection).get(task.conn_id) if task else None
+
+        if not task or not conn:
+            db.close()
+            return jsonify({"error": "任务或连接不存在"}), 404
+
+        db_conf = {
+            "host": conn.host, "port": conn.port,
+            "dbname": conn.dbname, "user": conn.user, "password": conn.password,
+        }
+        watch_tables = json.loads(task.watch_tables) if task.watch_tables else []
+
         result = PgDiffService.take_pre_snapshot(db_conf, watch_tables)
         task.snapshot_pre = json.dumps(result)
         task.t_pre = result["t_pre"]
@@ -179,13 +179,13 @@ def task_snapshot_pre(task_id):
         task.snapshot_post = None
         task.report = None
 
-        db = next(get_db())
         db.commit()
-        db.close()
-
         flash('前快照采集成功', 'success')
     except Exception as e:
+        db.rollback()
         flash(f'前快照采集失败: {e}', 'danger')
+    finally:
+        db.close()
 
     return redirect(url_for('pg_diff.task_detail', task_id=task_id))
 
@@ -195,25 +195,26 @@ def task_snapshot_post(task_id):
     from app import get_db
     from core.services.pg_diff_service import PgDiffService
     db = next(get_db())
-    task = db.query(DiffTask).get(task_id)
-    conn = db.query(DbConnection).get(task.conn_id)
-    db.close()
-
-    if not task or not conn:
-        return jsonify({"error": "任务或连接不存在"}), 404
-
-    if not task.snapshot_pre:
-        flash('请先先采集前快照', 'warning')
-        return redirect(url_for('pg_diff.task_detail', task_id=task_id))
-
-    db_conf = {
-        "host": conn.host, "port": conn.port,
-        "dbname": conn.dbname, "user": conn.user, "password": conn.password,
-    }
-    watch_tables = json.loads(task.watch_tables) if task.watch_tables else []
-    snapshot_pre = json.loads(task.snapshot_pre)
-
     try:
+        task = db.query(DiffTask).get(task_id)
+        conn = db.query(DbConnection).get(task.conn_id) if task else None
+
+        if not task or not conn:
+            db.close()
+            return jsonify({"error": "任务或连接不存在"}), 404
+
+        if not task.snapshot_pre:
+            db.close()
+            flash('请先先采集前快照', 'warning')
+            return redirect(url_for('pg_diff.task_detail', task_id=task_id))
+
+        db_conf = {
+            "host": conn.host, "port": conn.port,
+            "dbname": conn.dbname, "user": conn.user, "password": conn.password,
+        }
+        watch_tables = json.loads(task.watch_tables) if task.watch_tables else []
+        snapshot_pre = json.loads(task.snapshot_pre)
+
         result_post = PgDiffService.take_post_snapshot(db_conf, watch_tables, task.t_pre)
         report = PgDiffService.generate_report(snapshot_pre, result_post)
 
@@ -221,13 +222,13 @@ def task_snapshot_post(task_id):
         task.report = json.dumps(report)
         task.status = "done"
 
-        db = next(get_db())
         db.commit()
-        db.close()
-
         flash('后快照采集完成，报告已生成', 'success')
     except Exception as e:
+        db.rollback()
         flash(f'后快照采集失败: {e}', 'danger')
+    finally:
+        db.close()
 
     return redirect(url_for('pg_diff.task_detail', task_id=task_id))
 

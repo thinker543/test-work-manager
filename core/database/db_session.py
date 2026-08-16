@@ -17,10 +17,17 @@ else:
 
 DATABASE_URL = config.get("database", {}).get("url", "sqlite:///./test_workspace.db")
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+engine = create_engine(
+    DATABASE_URL,
+    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 # 导入模型并建表
 from core.database.base import Base
-from core.models.case_model import TestCase, TestCaseStep, TestPlan, TestPlanCase, TestLog
+from core.models.case_model import (
+    TestCase, TestCaseStep, TestPlan, TestPlanCase, TestLog,
+    NavigationLink, Note, DbConnection, DiffTask,
+    LogSource, LogCollection, PreconditionGroup, PreconditionCheck,
+)
 Base.metadata.create_all(bind=engine)

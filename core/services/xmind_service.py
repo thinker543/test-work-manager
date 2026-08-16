@@ -108,7 +108,8 @@ class XmindService:
                 sub_children = sub.get("topics", []) 
                 
                 if node_text.startswith("前置条件"):
-                    precondition = node_text.split(":", 1)[-1].split("：", 1)[-1].strip()
+                    import re
+                    precondition = re.split(r'[:：]', node_text, maxsplit=1)[-1].strip()
                 elif node_text.startswith("操作步骤"):
                     steps_list = [child.get("title", "") for child in sub_children]
                 elif node_text.startswith("预期结果"):
