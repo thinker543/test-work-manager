@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}首页 - 测试工作台{% endblock %}
+
+{% block content %}
+<!-- Hero 区域 -->
+<div class="hero-section mb-4">
+    <h1 class="mb-1">👋 欢迎来到测试工作台</h1>
+    <p class="mb-0">专为测试工程师打造的本地化一站式工作台 — 管理用例、执行测试、追踪质量</p>
+</div>
+
+<!-- 统计卡片 -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-icon">📋</div>
+            <div class="stat-body">
+                <div class="stat-value">{{ total_cases }}</div>
+                <div class="stat-label">测试用例</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-icon">📅</div>
+            <div class="stat-body">
+                <div class="stat-value">{{ total_plans }}</div>
+                <div class="stat-label">测试计划</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-icon">🔄</div>
+            <div class="stat-body">
+                <div class="stat-value">{{ in_progress }}</div>
+                <div class="stat-label">进行中</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-icon">✅</div>
+            <div class="stat-body">
+                <div class="stat-value">{{ completed }}</div>
+                <div class="stat-label">已完成</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 功能卡片 -->
+<div class="row g-3">
+    <div class="col-md-3">
+        <a href="{{ url_for('xmind_page') }}" class="text-decoration-none">
+            <div class="feature-card h-100">
+                <div class="feature-icon">📥</div>
+                <h5>XMind 用例导入</h5>
+                <p>智能解析 XMind 文件，一键导入测试用例</p>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-3">
+        <a href="{{ url_for('cases.case_list') }}" class="text-decoration-none">
+            <div class="feature-card h-100">
+                <div class="feature-icon">📋</div>
+                <h5>测试用例库</h5>
+                <p>统一管理用例，支持搜索筛选与 Excel 导出</p>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-3">
+        <a href="{{ url_for('plans.plan_list') }}" class="text-decoration-none">
+            <div class="feature-card h-100">
+                <div class="feature-icon">📅</div>
+                <h5>测试计划管理</h5>
+                <p>创建计划、分配用例、追踪执行进度</p>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-3">
+        <div class="feature-card h-100">
+            <div class="feature-icon">📝</div>
+            <h5>测试记录</h5>
+            <p>记录执行现象与结论，支持截图上传</p>
+        </div>
+    </div>
+</div>
+
+<!-- 环境信息 -->
+<div class="text-center mt-4">
+    <span class="badge bg-light text-muted border">
+        当前环境: {{ current_env }} &nbsp;|&nbsp; 💡 请通过左侧导航栏进入各功能模块
+    </span>
+</div>
+{% endblock %}

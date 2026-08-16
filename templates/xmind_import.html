@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}XMind 导入 - 测试工作台{% endblock %}
+
+{% block content %}
+<div class="page-header mb-4">
+    <h2>📥 XMind 用例导入</h2>
+    <p class="text-muted mb-0">上传 XMind 文件，智能解析并导入测试用例</p>
+</div>
+
+<!-- Flash 消息 -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+<div class="mb-4">
+    {% for category, message in messages %}
+    <div class="alert alert-{{ 'danger' if category == 'danger' else 'success' if category == 'success' else 'info' }} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+<div class="row g-4">
+    <!-- 说明区 -->
+    <div class="col-md-5">
+        <div class="card h-100 border-0 shadow-sm">
+            <div class="card-body p-4">
+                <h5 class="card-title mb-3">💡 智能解析说明</h5>
+                <ul class="list-unstyled mb-0">
+                    <li class="mb-2">• 自动识别<strong>模块、标题、步骤、预期结果</strong></li>
+                    <li class="mb-2">• 通过图标或文本智能提取<strong>优先级</strong>（P0-P3）</li>
+                    <li class="mb-2">• 缺少要素的用例将以<strong>草稿</strong>状态导入</li>
+                    <li>• 导入后可在用例列表中编辑完善</li>
+                </ul>
+                <hr>
+                <h6 class="text-muted mb-2">XMind 结构要求</h6>
+                <div class="bg-light rounded p-3" style="font-size: 0.85rem;">
+                    <code>模块 → 用例标题 → 操作步骤 / 预期结果</code>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 上传区 -->
+    <div class="col-md-7">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <h5 class="card-title mb-3">📤 上传文件</h5>
+                <form action="{{ url_for('xmind_import') }}" method="POST" enctype="multipart/form-data">
+                    <div class="upload-area mb-3">
+                        <input type="file" name="file" class="form-control" accept=".xmind" required id="xmindFile">
+                        <div class="form-text mt-2">仅支持 .xmind 格式文件</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 btn-lg">
+                        🚀 开始解析并导入
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,631 @@
+{% extends "base.html" %}
+{% block title %}测试用例库 - 测试工作台{% endblock %}
+
+{% block content %}
+<div class="page-header mb-4">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h2>📋 测试用例库</h2>
+            <p class="text-muted mb-0">共 {{ total }} 条用例</p>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#createCaseModal">
+                ➕ 新建用例
+            </button>
+            <a href="{{ url_for('cases.case_export', search=search, module=selected_module, priority=selected_priority) }}"
+               class="btn btn-success">
+                📥 导出 Excel
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- 筛选区 -->
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-2">
+        <form method="GET" action="{{ url_for('cases.case_list') }}" class="row g-2 align-items-center">
+            <div class="col-auto">
+                <input type="text" name="search" class="form-control form-control-sm" 
+                       placeholder="🔍 搜索标题或ID..." value="{{ search }}" style="min-width: 200px;">
+            </div>
+            <div class="col-auto" style="position: relative;">
+                <!-- 树形下拉选择器 -->
+                <div id="moduleTreeSelect" class="tree-select-container">
+                    <!-- 输入框/触发器 -->
+                    <div class="tree-select-input form-control form-select-sm" 
+                         style="min-width: 280px; cursor: pointer; padding: 0.35rem 0.6rem;"
+                         onclick="toggleTreeDropdown()">
+                        <span id="selectedModulesText">选择模块...</span>
+                        <span class="float-end">▼</span>
+                    </div>
+                    
+                    <!-- 下拉菜单 -->
+                    <div id="treeDropdown" class="tree-dropdown shadow" style="display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; background: white; border-radius: 8px; margin-top: 4px; max-height: 400px; overflow-y: auto;">
+                        <!-- 搜索框 -->
+                        <div class="p-2 border-bottom">
+                            <input type="text" id="treeSearch" class="form-control form-control-sm" 
+                                   placeholder=" 搜索模块..." onclick="event.stopPropagation()">
+                        </div>
+                        
+                        <!-- 树形列表 -->
+                        <div id="treeList" class="p-2">
+                            {% for level1, level2_dict in module_tree.items() %}
+                            <!-- 一级节点 -->
+                            <div class="tree-node tree-node-level1" data-value="{{ level1 }}">
+                                <label class="d-flex align-items-center p-2 rounded hover-bg-light cursor-pointer">
+                                    <input type="checkbox" class="form-check-input me-2 tree-checkbox" 
+                                           value="{{ level1 }}" onchange="handleNodeCheck(this)">
+                                    <span class="fw-semibold">{{ level1 }}</span>
+                                </label>
+                                
+                                <!-- 二级节点容器 -->
+                                {% if level2_dict %}
+                                <div class="tree-children ms-3" style="display: none;">
+                                    {% for level2, level3_dict in level2_dict.items() %}
+                                    <div class="tree-node tree-node-level2" data-value="{{ level1 }}/{{ level2 }}">
+                                        <label class="d-flex align-items-center p-2 rounded hover-bg-light cursor-pointer">
+                                            <input type="checkbox" class="form-check-input me-2 tree-checkbox" 
+                                                   value="{{ level1 }}/{{ level2 }}" onchange="handleNodeCheck(this)">
+                                            <span>{{ level2 }}</span>
+                                        </label>
+                                        
+                                        <!-- 三级节点容器 -->
+                                        {% if level3_dict %}
+                                        <div class="tree-children ms-3" style="display: none;">
+                                            {% for level3 in level3_dict.keys() %}
+                                            <div class="tree-node tree-node-level3" data-value="{{ level1 }}/{{ level2 }}/{{ level3 }}">
+                                                <label class="d-flex align-items-center p-2 rounded hover-bg-light cursor-pointer">
+                                                    <input type="checkbox" class="form-check-input me-2 tree-checkbox" 
+                                                           value="{{ level1 }}/{{ level2 }}/{{ level3 }}" onchange="handleNodeCheck(this)">
+                                                    <span>{{ level3 }}</span>
+                                                </label>
+                                            </div>
+                                            {% endfor %}
+                                        </div>
+                                        {% endif %}
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                        </div>
+                        
+                        <!-- 底部操作按钮 -->
+                        <div class="p-2 border-top bg-light d-flex justify-content-between">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearAllSelections()">清空</button>
+                            <button type="button" class="btn btn-sm btn-primary" onclick="applyModuleFilter()">确定</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 隐藏字段用于提交 -->
+                <input type="hidden" name="module" id="selectedModules" value="">
+            </div>
+            <script>
+                // ========== 树形下拉选择器功能 ==========
+                
+                let selectedModules = {{ selected_modules | default([]) | tojson }};
+                
+                // 页面加载时恢复选中状态
+                document.addEventListener('DOMContentLoaded', function() {
+                    restoreSelections();
+                    updateSelectedText();
+                    setupTreeInteractions();
+                });
+                
+                // 切换下拉菜单显示/隐藏
+                function toggleTreeDropdown() {
+                    const dropdown = document.getElementById('treeDropdown');
+                    if (dropdown.style.display === 'none') {
+                        dropdown.style.display = 'block';
+                    } else {
+                        dropdown.style.display = 'none';
+                    }
+                }
+                
+                // 点击外部关闭下拉菜单
+                document.addEventListener('click', function(e) {
+                    const container = document.getElementById('moduleTreeSelect');
+                    const dropdown = document.getElementById('treeDropdown');
+                    if (!container.contains(e.target)) {
+                        dropdown.style.display = 'none';
+                    }
+                });
+                
+                // 设置树形交互（展开/折叠子节点）
+                function setupTreeInteractions() {
+                    // 监听一级、二级节点的点击事件，展开/折叠子节点
+                    document.querySelectorAll('.tree-node-level1 > label, .tree-node-level2 > label').forEach(label => {
+                        label.addEventListener('click', function(e) {
+                            // 如果点击的是 checkbox 或 checkbox 的兄弟元素（文字），不处理展开/折叠
+                            if (e.target.type === 'checkbox' || e.target.tagName === 'SPAN') return;
+                            
+                            const node = this.closest('.tree-node');
+                            const children = node.querySelector('.tree-children');
+                            if (children) {
+                                children.style.display = children.style.display === 'none' ? 'block' : 'none';
+                            }
+                        });
+                    });
+                    
+                    // 搜索功能
+                    document.getElementById('treeSearch').addEventListener('input', function() {
+                        const searchTerm = this.value.toLowerCase();
+                        filterTreeNodes(searchTerm);
+                    });
+                }
+                
+                // 过滤树节点（搜索）
+                function filterTreeNodes(searchTerm) {
+                    const allNodes = document.querySelectorAll('.tree-node');
+                    
+                    if (!searchTerm) {
+                        // 清空搜索，隐藏所有子节点容器（保持默认折叠状态）
+                        document.querySelectorAll('.tree-children').forEach(children => {
+                            children.style.display = 'none';
+                        });
+                        // 显示所有一级节点
+                        document.querySelectorAll('.tree-node-level1').forEach(node => {
+                            node.style.display = 'block';
+                        });
+                        return;
+                    }
+                    
+                    // 有搜索词，过滤节点
+                    allNodes.forEach(node => {
+                        const text = node.textContent.toLowerCase();
+                        const hasMatchingChild = Array.from(node.querySelectorAll('.tree-node')).some(child => 
+                            child.textContent.toLowerCase().includes(searchTerm)
+                        );
+                        
+                        if (text.includes(searchTerm) || hasMatchingChild) {
+                            node.style.display = 'block';
+                            // 展开父节点
+                            let parent = node.parentElement;
+                            while (parent) {
+                                if (parent.classList.contains('tree-children')) {
+                                    parent.style.display = 'block';
+                                }
+                                parent = parent.parentElement;
+                            }
+                        } else {
+                            node.style.display = 'none';
+                        }
+                    });
+                }
+                
+                // 处理节点勾选
+                function handleNodeCheck(checkbox) {
+                    const value = checkbox.value;
+                    const node = checkbox.closest('.tree-node');
+                    const children = node.querySelectorAll('.tree-checkbox');
+                    
+                    if (checkbox.checked) {
+                        // 勾选当前节点，同时勾选所有子节点
+                        children.forEach(child => child.checked = true);
+                        
+                        // 添加到选中列表
+                        if (!selectedModules.includes(value)) {
+                            selectedModules.push(value);
+                        }
+                    } else {
+                        // 取消勾选当前节点，同时取消所有子节点
+                        children.forEach(child => child.checked = false);
+                        
+                        // 从选中列表移除
+                        selectedModules = selectedModules.filter(m => m !== value);
+                    }
+                    
+                    updateSelectedText();
+                }
+                
+                // 更新选中模块文本显示
+                function updateSelectedText() {
+                    const textElement = document.getElementById('selectedModulesText');
+                    
+                    if (selectedModules.length === 0) {
+                        textElement.textContent = '选择模块...';
+                        textElement.className = 'text-muted';
+                    } else if (selectedModules.length <= 3) {
+                        // 显示完整名称
+                        textElement.textContent = selectedModules.join(', ');
+                        textElement.className = '';
+                    } else {
+                        // 超过3个，显示数量
+                        textElement.textContent = `已选 ${selectedModules.length} 个模块`;
+                        textElement.className = '';
+                    }
+                }
+                
+                // 应用模块筛选
+                function applyModuleFilter() {
+                    // 更新隐藏字段
+                    updateHiddenField();
+                    
+                    // 关闭下拉菜单
+                    document.getElementById('treeDropdown').style.display = 'none';
+                    
+                    // 提交表单
+                    document.querySelector('form').submit();
+                }
+                
+                // 清空所有选择
+                function clearAllSelections() {
+                    selectedModules = [];
+                    document.querySelectorAll('.tree-checkbox').forEach(cb => cb.checked = false);
+                    updateSelectedText();
+                    updateHiddenField();
+                }
+                
+                // 恢复选中状态（页面加载时）
+                function restoreSelections() {
+                    if (selectedModules.length === 0) return;
+                    
+                    // 勾选对应的复选框并展开父节点
+                    selectedModules.forEach(module => {
+                        const checkbox = document.querySelector(`.tree-checkbox[value="${module}"]`);
+                        if (checkbox) {
+                            checkbox.checked = true;
+                            
+                            // 展开所有父节点
+                            let parent = checkbox.closest('.tree-children');
+                            while (parent) {
+                                parent.style.display = 'block';
+                                // 继续向上查找
+                                const parentNode = parent.closest('.tree-node');
+                                if (parentNode) {
+                                    parent = parentNode.parentElement.closest('.tree-children');
+                                } else {
+                                    break;
+                                }
+                            }
+                        }
+                    });
+                    
+                    // 同时勾选所有祖先节点（如果子节点被选中，父节点也应该选中）
+                    selectedModules.forEach(module => {
+                        const parts = module.split('/');
+                        if (parts.length >= 2) {
+                            // 勾选二级父节点
+                            const level2Module = parts[0] + '/' + parts[1];
+                            const level2Checkbox = document.querySelector(`.tree-checkbox[value="${level2Module}"]`);
+                            if (level2Checkbox) level2Checkbox.checked = true;
+                            
+                            if (parts.length >= 3) {
+                                // 勾选一级父节点
+                                const level1Module = parts[0];
+                                const level1Checkbox = document.querySelector(`.tree-checkbox[value="${level1Module}"]`);
+                                if (level1Checkbox) level1Checkbox.checked = true;
+                            }
+                        }
+                    });
+                }
+                
+                // 更新隐藏字段（用于表单提交）
+                function updateHiddenField() {
+                    // 移除旧的隐藏字段
+                    const oldInputs = document.querySelectorAll('input[name="module"]');
+                    oldInputs.forEach(input => input.remove());
+                    
+                    // 创建新的隐藏字段
+                    selectedModules.forEach(module => {
+                        const input = document.createElement('input');
+                        input.type = 'hidden';
+                        input.name = 'module';
+                        input.value = module;
+                        document.querySelector('form').appendChild(input);
+                    });
+                }
+            </script>
+            <div class="col-auto">
+                <select name="priority" class="form-select form-select-sm" style="min-width: 140px;">
+                    <option value="">全部优先级</option>
+                    <option value="P0 - 致命" {% if selected_priority == 'P0 - 致命' %}selected{% endif %}>P0 - 致命</option>
+                    <option value="P1 - 严重" {% if selected_priority == 'P1 - 严重' %}selected{% endif %}>P1 - 严重</option>
+                    <option value="P2 - 一般" {% if selected_priority == 'P2 - 一般' %}selected{% endif %}>P2 - 一般</option>
+                    <option value="P3 - 轻微" {% if selected_priority == 'P3 - 轻微' %}selected{% endif %}>P3 - 轻微</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary btn-sm">🔍 筛选</button>
+                {% if search or selected_module or selected_priority %}
+                <a href="{{ url_for('cases.case_list') }}" class="btn btn-outline-secondary btn-sm">✖ 清除</a>
+                {% endif %}
+            </div>
+            <div class="col text-end">
+                <small class="text-muted">共 {{ total }} 条 | 第 {{ page }} / {{ total_pages }} 页</small>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 分页和控制 -->
+{% if total_pages > 1 %}
+<div class="d-flex justify-content-between align-items-center mb-3 py-2 px-3 bg-light rounded">
+    <div class="d-flex align-items-center gap-2">
+        <span class="text-muted small">每页显示:</span>
+        <select class="form-select form-select-sm" style="width: 80px;" onchange="changePerPage(this.value)">
+            <option value="10" {% if request.args.get('per_page', '20') == '10' %}selected{% endif %}>10</option>
+            <option value="20" {% if not request.args.get('per_page') or request.args.get('per_page') == '20' %}selected{% endif %}>20</option>
+            <option value="50" {% if request.args.get('per_page') == '50' %}selected{% endif %}>50</option>
+            <option value="100" {% if request.args.get('per_page') == '100' %}selected{% endif %}>100</option>
+        </select>
+    </div>
+    <nav>
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('cases.case_list', page=page-1, search=search, module=selected_module, priority=selected_priority, per_page=request.args.get('per_page', '20')) }}">« 上一页</a>
+            </li>
+            {% for p in range(1, total_pages + 1) %}
+            {% if p == page %}
+            <li class="page-item active"><span class="page-link">{{ p }}</span></li>
+            {% elif p == 1 or p == total_pages or (p >= page - 2 and p <= page + 2) %}
+            <li class="page-item">
+                <a class="page-link" href="{{ url_for('cases.case_list', page=p, search=search, module=selected_module, priority=selected_priority, per_page=request.args.get('per_page', '20')) }}">{{ p }}</a>
+            </li>
+            {% elif p == page - 3 or p == page + 3 %}
+            <li class="page-item disabled"><span class="page-link">...</span></li>
+            {% endif %}
+            {% endfor %}
+            <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('cases.case_list', page=page+1, search=search, module=selected_module, priority=selected_priority, per_page=request.args.get('per_page', '20')) }}">下一页 »</a>
+            </li>
+        </ul>
+    </nav>
+</div>
+{% endif %}
+
+<!-- 用例列表表格 -->
+{% if cases %}
+<div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" style="font-size: 0.85rem;">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 60px;">
+                        <a href="#" onclick="sortTable('id')" class="text-decoration-none text-dark">
+                            ID {% if request.args.get('sort_by') == 'id' %}{{ '↑' if request.args.get('sort_order') == 'asc' else '↓' }}{% endif %}
+                        </a>
+                    </th>
+                    <th style="max-width: 350px;">
+                        <a href="#" onclick="sortTable('title')" class="text-decoration-none text-dark">
+                            用例标题 {% if request.args.get('sort_by') == 'title' %}{{ '↑' if request.args.get('sort_order') == 'asc' else '↓' }}{% endif %}
+                        </a>
+                    </th>
+                    <th style="width: 100px;">
+                        <a href="#" onclick="sortTable('priority')" class="text-decoration-none text-dark">
+                            优先级 {% if request.args.get('sort_by') == 'priority' %}{{ '↑' if request.args.get('sort_order') == 'asc' else '↓' }}{% endif %}
+                        </a>
+                    </th>
+                    <th style="width: 150px;">
+                        <a href="#" onclick="sortTable('module')" class="text-decoration-none text-dark">
+                            模块 {% if request.args.get('sort_by') == 'module' %}{{ '↑' if request.args.get('sort_order') == 'asc' else '↓' }}{% endif %}
+                        </a>
+                    </th>
+                    <th style="width: 140px;">
+                        <a href="#" onclick="sortTable('updated_at')" class="text-decoration-none text-dark">
+                            更新时间 {% if request.args.get('sort_by') == 'updated_at' %}{{ '↑' if request.args.get('sort_order') == 'asc' else '↓' }}{% endif %}
+                        </a>
+                    </th>
+                    <th style="width: 120px;" class="text-end">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for case in cases %}
+                {% set p_level, p_colors = get_priority_colors(case.priority) %}
+                <tr style="cursor: pointer;" onclick="openCaseDrawer({{ case.id }})">
+                    <td class="text-muted">#{{ case.id }}</td>
+                    <td>
+                        <div class="fw-semibold text-dark text-truncate" 
+                             style="max-width: 350px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" 
+                             title="{{ case.title }}">
+                            {{ case.title[:50] + '...' if case.title and case.title|length > 50 else case.title }}
+                        </div>
+                        {% if case.precondition %}
+                        <small class="text-muted" title="{{ case.precondition }}">⚙️ 有前置条件</small>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge" style="background:{{ p_colors.bg }};color:{{ p_colors.color }};font-size:0.75rem;">{{ p_level }}</span>
+                    </td>
+                    <td>
+                        <span class="text-muted">{{ case.module or '未分类' }}</span>
+                    </td>
+                    <td>
+                        <small class="text-muted">{{ case.updated_at.strftime('%m-%d %H:%M') if case.updated_at else '' }}</small>
+                    </td>
+                    <td class="text-end" onclick="event.stopPropagation()">
+                        <a href="{{ url_for('cases.case_edit', case_id=case.id) }}" class="btn btn-sm btn-outline-primary" title="编辑">✏️</a>
+                        <form action="{{ url_for('cases.case_delete', case_id=case.id) }}" method="POST" class="d-inline"
+                              onsubmit="return confirm('确定删除「{{ case.title }}」吗？')">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="删除">🗑️</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+    <div class="text-center py-5 bg-light rounded">
+        <div class="display-4 mb-2">📭</div>
+        <p class="text-muted">暂无符合条件的用例</p>
+        <small class="text-muted">尝试调整筛选条件或导入新的 XMind 文件</small>
+    </div>
+{% endif %}
+
+<!-- 新建用例 Modal -->
+<div class="modal fade" id="createCaseModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form action="{{ url_for('cases.case_create') }}" method="POST">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">➕ 新建用例</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">标题 <span class="text-danger">*</span></label>
+                        <input type="text" name="title" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">模块</label>
+                        <input type="text" name="module" class="form-control" placeholder="例: 登录模块">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">优先级</label>
+                        <select name="priority" class="form-select">
+                            <option value="P0">P0 - 致命</option>
+                            <option value="P1">P1 - 严重</option>
+                            <option value="P2" selected>P2 - 一般</option>
+                            <option value="P3">P3 - 轻微</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">前置条件</label>
+                        <textarea name="precondition" class="form-control" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">创建</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 用例详情抽屉 -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="caseDetailDrawer" style="width: 600px;">
+    <div class="offcanvas-header border-bottom">
+        <h5 class="offcanvas-title" id="drawerTitle">用例详情</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+    </div>
+    <div class="offcanvas-body" id="drawerContent">
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">加载中...</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function openCaseDrawer(caseId) {
+    const drawer = new bootstrap.Offcanvas(document.getElementById('caseDetailDrawer'));
+    drawer.show();
+    
+    // 加载用例详情
+    fetch(`/cases/${caseId}/detail`)
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById('drawerTitle').textContent = data.title;
+            
+            let html = `
+                <div class="mb-4">
+                    <div class="d-flex gap-2 mb-3">
+                        <span class="badge" style="background:${data.priority_color.bg};color:${data.priority_color.color};font-size:0.9rem;">${data.priority}</span>
+                        <span class="badge bg-light text-muted border">${data.module || '未分类'}</span>
+                    </div>
+                    <div class="small text-muted mb-3">🕒 更新于 ${data.updated_at}</div>
+                </div>
+            `;
+            
+            if (data.precondition) {
+                html += `
+                    <div class="mb-4">
+                        <h6 class="fw-bold mb-2">⚙️ 前置条件</h6>
+                        <div class="p-3 bg-light rounded">${data.precondition}</div>
+                    </div>
+                `;
+            }
+            
+            if (data.steps && data.steps.length > 0) {
+                html += `
+                    <div class="mb-4">
+                        <h6 class="fw-bold mb-3">📋 测试步骤 (${data.steps.length})</h6>
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-hover">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th style="width:60px" class="text-center">#</th>
+                                        <th>操作步骤</th>
+                                        <th>预期结果</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                `;
+                
+                data.steps.forEach(step => {
+                    html += `
+                        <tr>
+                            <td class="text-center fw-bold">${step.step_order}</td>
+                            <td>${step.step_action || '<span class="text-muted">-</span>'}</td>
+                            <td>${step.expected_result || '<span class="text-muted">-</span>'}</td>
+                        </tr>
+                    `;
+                });
+                
+                html += `
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            }
+            
+            html += `
+                <div class="d-flex gap-2 mt-4 pt-3 border-top">
+                    <a href="/cases/${data.id}/edit" class="btn btn-primary flex-fill">✏️ 编辑用例</a>
+                    <form action="/cases/${data.id}/delete" method="POST" class="flex-fill" onsubmit="return confirm('确定删除该用例吗？')">
+                        <button type="submit" class="btn btn-danger w-100">🗑️ 删除</button>
+                    </form>
+                </div>
+            `;
+            
+            document.getElementById('drawerContent').innerHTML = html;
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            document.getElementById('drawerContent').innerHTML = `
+                <div class="alert alert-danger">
+                    <strong>加载失败</strong><br>
+                    请稍后重试
+                </div>
+            `;
+        });
+}
+
+// 切换每页显示条数
+function changePerPage(perPage) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('per_page', perPage);
+    url.searchParams.set('page', '1'); // 重置到第一页
+    window.location.href = url.toString();
+}
+
+// 排序功能（支持多选模块）
+function sortTable(sortBy) {
+    const url = new URL(window.location.href);
+    
+    // 获取当前排序状态
+    const currentSortBy = url.searchParams.get('sort_by');
+    const currentSortOrder = url.searchParams.get('sort_order');
+    
+    // 切换排序方向
+    let newSortOrder = 'desc';
+    if (currentSortBy === sortBy && currentSortOrder === 'desc') {
+        newSortOrder = 'asc';
+    }
+    
+    // 设置排序参数
+    url.searchParams.set('sort_by', sortBy);
+    url.searchParams.set('sort_order', newSortOrder);
+    url.searchParams.set('page', '1'); // 重置到第一页
+    
+    window.location.href = url.toString();
+}
+</script>
+{% endblock %}

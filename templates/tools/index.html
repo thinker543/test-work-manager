@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}工具库 - 测试工作台{% endblock %}
+
+{% block extra_head %}
+<style>
+    .tool-card {
+        border: 1px solid #e8ecf1;
+        border-radius: 12px;
+        padding: 1.5rem;
+        background: #fff;
+        transition: all 0.2s ease;
+        text-decoration: none;
+        color: inherit;
+        display: block;
+    }
+    .tool-card:hover {
+        border-color: var(--primary);
+        box-shadow: 0 4px 16px rgba(67, 97, 238, 0.1);
+        transform: translateY(-2px);
+        color: inherit;
+        text-decoration: none;
+    }
+    .tool-icon { font-size: 2rem; margin-bottom: 0.5rem; }
+    .tool-name { font-weight: 600; font-size: 1rem; color: #1e293b; }
+    .tool-desc { font-size: 0.82rem; color: #64748b; margin-top: 0.3rem; }
+    .tool-category { font-size: 0.7rem; padding: 0.15em 0.5em; border-radius: 4px; background: #eef2ff; color: var(--primary); font-weight: 500; }
+    .category-group { margin-bottom: 1.5rem; }
+    .category-title { font-size: 0.85rem; font-weight: 600; color: #475569; margin-bottom: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header mb-4">
+    <h2>🧰 工具库</h2>
+    <p class="text-muted">测试常用工具集合，即开即用</p>
+</div>
+
+{% if tools %}
+    {% set current_cat = namespace(value='') %}
+    {% for tool in tools %}
+        {% if tool.category != current_cat.value %}
+            {% set current_cat.value = tool.category %}
+            {% if not loop.first %}</div>{% endif %}
+            <div class="category-group">
+            <div class="category-title">{{ tool.category }}</div>
+            <div class="row g-3">
+        {% endif %}
+        <div class="col-md-4 col-lg-3">
+            <a href="{{ url_for(tool.endpoint) }}" class="tool-card">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div class="tool-icon">{{ tool.icon }}</div>
+                    <span class="tool-category">{{ tool.category }}</span>
+                </div>
+                <div class="tool-name">{{ tool.name }}</div>
+                <div class="tool-desc">{{ tool.description }}</div>
+            </a>
+        </div>
+    {% endfor %}
+    </div>
+{% else %}
+    <div class="text-center py-5 text-muted">
+        <div style="font-size: 3rem;">🧰</div>
+        <p>暂无工具</p>
+        <p class="small">在 tools/ 目录下添加工具模块即可自动注册</p>
+    </div>
+{% endif %}
+{% endblock %}

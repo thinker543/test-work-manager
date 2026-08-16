@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Markdown 笔记 - 测试工作台{% endblock %}
+
+{% block extra_head %}
+<style>
+    .note-card {
+        border: 1px solid #e8ecf1;
+        border-radius: 12px;
+        padding: 1.2rem 1.4rem;
+        background: #fff;
+        transition: all 0.2s ease;
+        height: 100%;
+        cursor: pointer;
+        display: block;
+        text-decoration: none;
+        color: inherit;
+    }
+    .note-card:hover {
+        box-shadow: 0 4px 16px rgba(67, 97, 238, 0.1);
+        border-color: var(--primary);
+        transform: translateY(-2px);
+        color: inherit;
+        text-decoration: none;
+    }
+    .note-title {
+        font-weight: 600;
+        font-size: 1rem;
+        color: #1e293b;
+        margin-bottom: 0.5rem;
+        display: -webkit-box;
+        -webkit-line-clamp: 1;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .note-preview {
+        font-size: 0.82rem;
+        color: #64748b;
+        line-height: 1.5;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        margin-bottom: 0.6rem;
+        min-height: 3.6em;
+    }
+    .note-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.75rem;
+        color: #94a3b8;
+    }
+    .note-tags {
+        display: flex;
+        gap: 0.3rem;
+        flex-wrap: wrap;
+    }
+    .note-tag {
+        font-size: 0.7rem;
+        padding: 0.15em 0.5em;
+        border-radius: 4px;
+        background: #eef2ff;
+        color: var(--primary);
+        font-weight: 500;
+    }
+    .note-actions {
+        display: flex;
+        gap: 0.3rem;
+        opacity: 0;
+        transition: opacity 0.2s;
+    }
+    .note-card:hover .note-actions {
+        opacity: 1;
+    }
+    .empty-state {
+        text-align: center;
+        padding: 4rem 2rem;
+        color: #94a3b8;
+    }
+    .empty-state .empty-icon {
+        font-size: 3rem;
+        margin-bottom: 1rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- 页面标题 -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="page-header">
+        <h2>📝 Markdown 笔记</h2>
+        <p class="text-muted mb-0">随时随地记录，支持 Markdown 格式</p>
+    </div>
+    <a href="{{ url_for('notes.note_new') }}" class="btn btn-primary">+ 新建笔记</a>
+</div>
+
+<!-- 筛选栏 -->
+<div class="d-flex gap-2 mb-3 flex-wrap align-items-center">
+    {% if all_tags %}
+    <a href="{{ url_for('notes.note_list', search=search) }}"
+       class="btn btn-sm btn-outline-secondary {% if not current_tag %}active{% endif %}">全部</a>
+    {% for t in all_tags %}
+    <a href="{{ url_for('notes.note_list', tag=t, search=search) }}"
+       class="btn btn-sm btn-outline-secondary {% if current_tag == t %}active{% endif %}">{{ t }}</a>
+    {% endfor %}
+    {% endif %}
+    <form class="d-flex ms-auto gap-2" method="GET">
+        <input type="text" name="search" class="form-control form-control-sm" style="width: 200px;"
+               placeholder="搜索标题/内容..." value="{{ search }}">
+        {% if current_tag %}
+        <input type="hidden" name="tag" value="{{ current_tag }}">
+        {% endif %}
+        <button type="submit" class="btn btn-sm btn-outline-primary">搜索</button>
+    </form>
+</div>
+
+<!-- 笔记列表 -->
+{% if notes %}
+<div class="row g-3">
+    {% for note in notes %}
+    <div class="col-md-6 col-lg-4">
+        <div class="note-card" onclick="window.location='{{ url_for('notes.note_edit', note_id=note.id) }}'">
+            <div class="d-flex justify-content-between align-items-start">
+                <div class="note-title">{{ note.title }}</div>
+                <div class="note-actions">
+                    <a href="{{ url_for('notes.note_export', note_id=note.id) }}"
+                       class="btn btn-sm btn-outline-secondary" title="导出 .md"
+                       onclick="event.stopPropagation()">📥</a>
+                    <form method="POST" action="{{ url_for('notes.note_delete', note_id=note.id) }}"
+                          onsubmit="event.stopPropagation(); return confirm('确定删除「{{ note.title }}」？')">
+                        <button type="submit" class="btn btn-sm btn-outline-danger" title="删除"
+                                onclick="event.stopPropagation()">🗑</button>
+                    </form>
+                </div>
+            </div>
+            <div class="note-preview">{{ (note.content or '暂无内容')[:150] }}</div>
+            <div class="note-meta">
+                <div class="note-tags">
+                    {% if note.tags %}
+                    {% for t in note.tags.split(',') %}
+                    {% if t.strip() %}
+                    <span class="note-tag">{{ t.strip() }}</span>
+                    {% endif %}
+                    {% endfor %}
+                    {% endif %}
+                </div>
+                <span>{{ note.updated_at.strftime('%m-%d %H:%M') if note.updated_at else '' }}</span>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="empty-icon">📝</div>
+    <p>暂无笔记</p>
+    <p class="small">点击右上角「新建笔记」开始记录</p>
+</div>
+{% endif %}
+{% endblock %}

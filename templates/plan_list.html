@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}测试计划 - 测试工作台{% endblock %}
+
+{% block content %}
+<div class="page-header mb-4">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h2>📅 测试计划管理</h2>
+            <p class="text-muted mb-0">共 {{ plan_data|length }} 个计划</p>
+        </div>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createPlanModal">
+            ➕ 新建计划
+        </button>
+    </div>
+</div>
+
+<!-- Flash 消息 -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+{% for category, message in messages %}
+<div class="alert alert-{{ 'danger' if category == 'danger' else 'success' if category == 'success' else 'warning' }} alert-dismissible fade show">
+    {{ message }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endfor %}
+{% endif %}
+{% endwith %}
+
+{% if plan_data %}
+    {% for item in plan_data %}
+    {% set plan = item.plan %}
+    <div class="card border-0 shadow-sm mb-2">
+        <div class="card-body py-2 px-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <!-- 左侧：计划信息 -->
+                <div class="flex-grow-1" style="min-width: 0;">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <h6 class="mb-0 fw-bold text-truncate" style="max-width: 400px;">
+                            <a href="{{ url_for('plans.plan_detail', plan_id=plan.id) }}" class="text-decoration-none text-dark">
+                                📋 {{ plan.name }}
+                            </a>
+                        </h6>
+                        <span class="badge" style="background:{{ item.status_color.bg }};color:{{ item.status_color.color }};font-size:0.7rem;">
+                            ● {{ plan.status.value }}
+                        </span>
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap small text-muted">
+                        <span>🏷️ {{ plan.sprint or '未关联' }}</span>
+                        <span>👤 {{ plan.owner or '未分配' }}</span>
+                        <span>🌍 {{ plan.environment or '未知' }}</span>
+                        {% if plan.start_date %}
+                        <span>📅 计划: {{ plan.start_date.strftime('%m-%d') }} ~ {{ plan.end_date.strftime('%m-%d') if plan.end_date else '?' }}</span>
+                        {% endif %}
+                        {% if plan.actual_end_date %}
+                        <span class="text-success">✅ 实际: {{ plan.actual_end_date.strftime('%m-%d') }}</span>
+                        {% endif %}
+                        {% if plan.plan_type %}
+                        <span>{{ plan.plan_type }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- 右侧：进度和操作 -->
+                <div class="d-flex align-items-center gap-3 ms-3" style="min-width: 280px;">
+                    <!-- 进度条 -->
+                    <div style="width: 150px;">
+                        <div class="d-flex justify-content-between mb-1">
+                            <small class="text-muted">通过率</small>
+                            <small class="fw-bold" style="color: {{ '#16a34a' if item.progress >= 0.8 else '#ea580c' if item.progress >= 0.5 else '#dc2626' }};">
+                                {{ (item.progress * 100)|round(1) }}%
+                            </small>
+                        </div>
+                        <div class="progress" style="height: 10px;">
+                            <div class="progress-bar" 
+                                 style="width: {{ item.progress * 100 }}%; background: {{ '#16a34a' if item.progress >= 0.8 else '#ea580c' if item.progress >= 0.5 else '#dc2626' }};">
+                            </div>
+                        </div>
+                        <small class="text-muted" style="font-size: 0.7rem;">{{ item.passed }}/{{ item.total }}</small>
+                    </div>
+
+                    <!-- 操作按钮 -->
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                            ⚙️ 操作
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li>
+                                <a class="dropdown-item" href="{{ url_for('plans.plan_detail', plan_id=plan.id) }}">
+                                    📝 管理用例
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" href="#" onclick="openEditModal({{ plan.id }}, '{{ plan.name|escape }}', '{{ plan.sprint or '' }}', '{{ plan.owner or '' }}', '{{ plan.environment or 'TEST' }}', '{{ plan.plan_type or '' }}', '{{ plan.start_date.strftime('%Y-%m-%d') if plan.start_date else '' }}', '{{ plan.end_date.strftime('%Y-%m-%d') if plan.end_date else '' }}', '{{ plan.actual_end_date.strftime('%Y-%m-%d') if plan.actual_end_date else '' }}'); return false;">
+                                    ✏️ 编辑计划
+                                </a>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <form action="{{ url_for('plans.plan_delete', plan_id=plan.id) }}" method="POST"
+                                      onsubmit="return confirm('确定删除计划「{{ plan.name }}」吗？')">
+                                    <button type="submit" class="dropdown-item text-danger">🗑️ 删除计划</button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+{% else %}
+    <div class="text-center py-5 bg-light rounded">
+        <div class="display-4 mb-2">📋</div>
+        <p class="text-muted">暂无测试计划</p>
+        <small class="text-muted">点击上方按钮创建第一个测试计划</small>
+    </div>
+{% endif %}
+
+<!-- 新建/编辑计划 Modal -->
+<div class="modal fade" id="createPlanModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form id="planForm" action="{{ url_for('plans.plan_create') }}" method="POST">
+            <input type="hidden" id="editPlanId" name="plan_id" value="">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalTitle">➕ 新建测试计划</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">计划名称 <span class="text-danger">*</span></label>
+                            <input type="text" name="name" id="planName" class="form-control" required placeholder="例: V1.0 回归测试">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">开始时间</label>
+                            <input type="date" name="start_date" id="startDate" class="form-control">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">结束时间</label>
+                            <input type="date" name="end_date" id="endDate" class="form-control">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">实际完成时间</label>
+                            <input type="date" name="actual_end_date" id="actualEndDate" class="form-control">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">关联迭代/版本</label>
+                            <input type="text" name="sprint" id="sprint" class="form-control" placeholder="例: Sprint 24">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">负责人</label>
+                            <input type="text" name="owner" id="owner" class="form-control" placeholder="例: 张三">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">执行环境</label>
+                            <select name="environment" id="environment" class="form-select">
+                                <option value="DEV">DEV</option>
+                                <option value="TEST" selected>TEST</option>
+                                <option value="PROD">PROD</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">计划类型</label>
+                            <select name="plan_type" id="planType" class="form-select">
+                                <option value="回归测试">回归测试</option>
+                                <option value="冒烟测试">冒烟测试</option>
+                                <option value="新功能测试">新功能测试</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">计划描述</label>
+                            <textarea name="description" id="description" class="form-control" rows="2" placeholder="测试目标、范围说明..."></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary" id="submitBtn">🚀 创建计划</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+// 打开编辑 Modal 并填充数据
+function openEditModal(planId, name, sprint, owner, environment, planType, startDate, endDate, actualEndDate) {
+    // 切换为编辑模式
+    document.getElementById('modalTitle').textContent = '✏️ 编辑测试计划';
+    document.getElementById('submitBtn').textContent = '💾 保存修改';
+    document.getElementById('editPlanId').value = planId;
+    
+    // 更新表单 action
+    const form = document.getElementById('planForm');
+    form.action = `/plans/${planId}/edit`;
+    
+    // 填充数据
+    document.getElementById('planName').value = name || '';
+    document.getElementById('sprint').value = sprint || '';
+    document.getElementById('owner').value = owner || '';
+    document.getElementById('environment').value = environment || 'TEST';
+    document.getElementById('planType').value = planType || '';
+    document.getElementById('startDate').value = startDate || '';
+    document.getElementById('endDate').value = endDate || '';
+    document.getElementById('actualEndDate').value = actualEndDate || '';
+    document.getElementById('description').value = '';
+    
+    // 打开 Modal
+    const modal = new bootstrap.Modal(document.getElementById('createPlanModal'));
+    modal.show();
+}
+
+// 重置为创建模式（当关闭 Modal 时）
+document.getElementById('createPlanModal').addEventListener('hidden.bs.modal', function () {
+    document.getElementById('modalTitle').textContent = '➕ 新建测试计划';
+    document.getElementById('submitBtn').textContent = '🚀 创建计划';
+    document.getElementById('editPlanId').value = '';
+    document.getElementById('planForm').action = '{{ url_for("plans.plan_create") }}';
+    document.getElementById('planForm').reset();
+});
+</script>
+{% endblock %}

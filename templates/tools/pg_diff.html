@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+{% block title %}PG 数据比对 - 测试工作台{% endblock %}
+
+{% block extra_head %}
+<style>
+    .tool-section { background: #fff; border: 1px solid #e8ecf1; border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem; }
+    .tool-section h4 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; color: #1e293b; }
+    .conn-card { border: 1px solid #e8ecf1; border-radius: 8px; padding: 0.8rem 1rem; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; }
+    .conn-card:hover { border-color: var(--primary); }
+    .task-card { border: 1px solid #e8ecf1; border-radius: 8px; padding: 1rem; margin-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; }
+    .task-card:hover { border-color: var(--primary); transform: translateY(-1px); box-shadow: 0 2px 8px rgba(67,97,238,0.08); }
+    .status-badge { font-size: 0.7rem; padding: 0.2em 0.6em; border-radius: 4px; font-weight: 500; }
+    .status-idle { background: #f3f4f6; color: #6b7280; }
+    .status-pre_done { background: #fef3c7; color: #b45309; }
+    .status-done { background: #dcfce7; color: #15803d; }
+    .report-card { border: 1px solid #e8ecf1; border-radius: 8px; padding: 1rem; margin-bottom: 0.8rem; }
+    .report-table-name { font-weight: 600; font-size: 0.95rem; color: #1e293b; margin-bottom: 0.5rem; }
+    .report-row { display: flex; gap: 0.5rem; margin: 0.3rem 0; font-size: 0.82rem; align-items: flex-start; }
+    .report-label { min-width: 120px; color: #475569; font-weight: 500; }
+    .report-val { word-break: break-all; }
+    .report-insert { color: #15803d; }
+    .report-softdel { color: #dc2626; }
+    .report-recover { color: #2563eb; }
+    .report-normal { color: #6b7280; }
+    .report-phy { color: #882222; }
+    .watch-table-item { display: flex; gap: 0.5rem; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid #f1f5f9; }
+    .watch-table-item:last-child { border-bottom: none; }
+    .step-indicator { display: flex; gap: 0.5rem; align-items: center; margin: 1rem 0; }
+    .step { padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8rem; font-weight: 500; }
+    .step-active { background: var(--primary); color: #fff; }
+    .step-done { background: #dcfce7; color: #15803d; }
+    .step-pending { background: #f3f4f6; color: #94a3b8; }
+    .step-arrow { color: #cbd5e1; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header mb-4">
+    <h2>🔍 PG 数据比对</h2>
+    <p class="text-muted">对比操作前后数据表变化，检测新增/软删除/恢复/更新</p>
+</div>
+
+{% if not task %}
+{# ==================== 主页面：连接 + 任务列表 ==================== #}
+
+<div class="row">
+    <div class="col-md-5">
+        <div class="tool-section">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="mb-0">数据库连接</h4>
+                <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addConnModal">+ 添加连接</button>
+            </div>
+            {% if connections %}
+            {% for c in connections %}
+            <div class="conn-card">
+                <div>
+                    <strong>{{ c.name }}</strong>
+                    <div class="text-muted" style="font-size:0.78rem;">{{ c.host }}:{{ c.port }} / {{ c.dbname }}</div>
+                </div>
+                <div class="d-flex gap-1">
+                    <button class="btn btn-sm btn-outline-success" onclick="testConn({{ c.id }})">测试</button>
+                    <form method="POST" action="{{ url_for('pg_diff.conn_delete', conn_id=c.id) }}" class="d-inline"
+                          onsubmit="return confirm('确定删除？')">
+                        <button class="btn btn-sm btn-outline-danger">删除</button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+            {% else %}
+            <p class="text-muted text-center py-3">暂无连接，点击右上角添加</p>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-7">
+        <div class="tool-section">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="mb-0">比对任务</h4>
+                <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#newTaskModal">+ 新建任务</button>
+            </div>
+            {% if tasks %}
+            {% for t in tasks %}
+            <a href="{{ url_for('pg_diff.task_detail', task_id=t.id) }}" class="text-decoration-none">
+                <div class="task-card">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <strong>{{ t.name }}</strong>
+                        <span class="status-badge status-{{ t.status }}">
+                            {% if t.status == 'idle' %}待开始{% elif t.status == 'pre_done' %}前快照已采集{% elif t.status == 'done' %}已完成{% endif %}
+                        </span>
+                    </div>
+                    <div class="text-muted mt-1" style="font-size:0.78rem;">
+                        更新于 {{ t.updated_at.strftime('%m-%d %H:%M') if t.updated_at else '' }}
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+            {% else %}
+            <p class="text-muted text-center py-3">暂无任务，点击右上角新建</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{# 添加连接弹窗 #}
+<div class="modal fade" id="addConnModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('pg_diff.conn_add') }}">
+                <div class="modal-header"><h5 class="modal-title">添加数据库连接</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <div class="mb-3"><label class="form-label">连接名称</label><input type="text" name="name" class="form-control" required placeholder="如：生产库-只读"></div>
+                    <div class="row">
+                        <div class="col-8 mb-3"><label class="form-label">主机</label><input type="text" name="host" class="form-control" required placeholder="127.0.0.1"></div>
+                        <div class="col-4 mb-3"><label class="form-label">端口</label><input type="number" name="port" class="form-control" value="5432"></div>
+                    </div>
+                    <div class="mb-3"><label class="form-label">数据库名</label><input type="text" name="dbname" class="form-control" required></div>
+                    <div class="row">
+                        <div class="col-6 mb-3"><label class="form-label">用户名</label><input type="text" name="user" class="form-control" required></div>
+                        <div class="col-6 mb-3"><label class="form-label">密码</label><input type="password" name="password" class="form-control"></div>
+                    </div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button><button type="submit" class="btn btn-primary">添加</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{# 新建任务弹窗 #}
+<div class="modal fade" id="newTaskModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('pg_diff.task_new') }}">
+                <div class="modal-header"><h5 class="modal-title">新建比对任务</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <div class="mb-3"><label class="form-label">任务名称</label><input type="text" name="name" class="form-control" required placeholder="如：订单模块回归测试"></div>
+                    <div class="mb-3">
+                        <label class="form-label">数据库连接</label>
+                        <select name="conn_id" class="form-select" required>
+                            <option value="">选择连接...</option>
+                            {% for c in connections %}<option value="{{ c.id }}">{{ c.name }} ({{ c.host }}/{{ c.dbname }})</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">监控表（每行：表名,主键）</label>
+                        <textarea name="watch_tables_raw" class="form-control" rows="5" placeholder="orders,id&#10;users,id&#10;payments,id"></textarea>
+                        <small class="text-muted">格式：表名,主键列名（每行一个）</small>
+                    </div>
+                    <input type="hidden" name="watch_tables" id="watchTablesJson" value="[]">
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button><button type="submit" class="btn btn-primary">创建</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% else %}
+{# ==================== 任务详情页 ==================== #}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <a href="{{ url_for('pg_diff.index') }}" class="text-decoration-none">← 返回任务列表</a>
+        <h3 class="mt-1 mb-0">{{ task.name }}</h3>
+        <span class="text-muted" style="font-size:0.82rem;">连接：{{ conn.name }} ({{ conn.host }}/{{ conn.dbname }})</span>
+    </div>
+    <form method="POST" action="{{ url_for('pg_diff.task_delete', task_id=task.id) }}" onsubmit="return confirm('确定删除此任务？')">
+        <button class="btn btn-sm btn-outline-danger">删除任务</button>
+    </form>
+</div>
+
+{# 步骤指示器 #}
+<div class="step-indicator">
+    <span class="step {% if task.status == 'idle' %}step-active{% elif task.status in ['pre_done','done'] %}step-done{% else %}step-pending{% endif %}">① 配置监控表</span>
+    <span class="step-arrow">→</span>
+    <span class="step {% if task.status == 'pre_done' %}step-active{% elif task.status == 'done' %}step-done{% else %}step-pending{% endif %}">② 采集前快照</span>
+    <span class="step-arrow">→</span>
+    <span class="step {% if task.status == 'done' %}step-active{% else %}step-pending{% endif %}">③ 执行操作</span>
+    <span class="step-arrow">→</span>
+    <span class="step {% if task.status == 'done' %}step-done{% else %}step-pending{% endif %}">④ 查看报告</span>
+</div>
+
+<div class="row">
+    <div class="col-md-5">
+        {# 监控表配置 #}
+        <div class="tool-section">
+            <h4>📋 监控表 ({{ watch_tables|length }})</h4>
+            {% if watch_tables %}
+            {% for wt in watch_tables %}
+            <div class="watch-table-item">
+                <span class="badge bg-light text-dark">{{ wt.table }}</span>
+                <span class="text-muted" style="font-size:0.78rem;">主键: {{ wt.pk }}</span>
+            </div>
+            {% endfor %}
+            {% else %}
+            <p class="text-muted">未配置监控表</p>
+            {% endif %}
+
+            <hr>
+            <div class="d-flex flex-column gap-2">
+                {% if task.status == 'idle' or task.status == 'pre_done' %}
+                <form method="POST" action="{{ url_for('pg_diff.task_snapshot_pre', task_id=task.id) }}">
+                    <button class="btn btn-primary w-100" {% if not watch_tables %}disabled{% endif %}>
+                        {% if task.status == 'pre_done' %}🔄 重新采集前快照{% else %}📸 采集前快照{% endif %}
+                    </button>
+                </form>
+                {% endif %}
+
+                {% if task.status == 'pre_done' %}
+                <div class="text-center text-muted" style="font-size:0.8rem;">
+                    前快照时间：{{ task.t_pre }}<br>
+                    现在可以去业务系统执行操作，完成后点击下方按钮
+                </div>
+                <form method="POST" action="{{ url_for('pg_diff.task_snapshot_post', task_id=task.id) }}">
+                    <button class="btn btn-success w-100">📸 采集后快照并生成报告</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-7">
+        {# 比对报告 #}
+        <div class="tool-section">
+            <h4>📊 比对报告</h4>
+            {% if report %}
+                {% set changed_tables = [] %}
+                {% for tname, res in report.items() %}
+                    {% if res.has_change %}{% set _ = changed_tables.append(tname) %}{% endif %}
+                {% endfor %}
+
+                <div class="mb-3 p-2 rounded d-flex justify-content-between align-items-center" style="background:#f8fafc;">
+                    <div>
+                        <strong>总览：</strong>共 <span class="text-primary fw-bold">{{ changed_tables|length }}</span> 张表发生变更
+                        {% if changed_tables %}
+                        <span class="text-muted ms-2" style="font-size:0.8rem;">({{ changed_tables|join(', ') }})</span>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex gap-1">
+                        {% if changed_tables %}
+                        <button class="btn btn-sm btn-outline-primary" onclick="copyTableNames()" title="复制变更表名">
+                            📋 复制表名
+                        </button>
+                        {% endif %}
+                        <a href="{{ url_for('pg_diff.task_export_markdown', task_id=task.id) }}" class="btn btn-sm btn-outline-success" title="导出 Markdown 报告">
+                            📄 MD
+                        </a>
+                        <a href="{{ url_for('pg_diff.task_export_json', task_id=task.id) }}" class="btn btn-sm btn-outline-secondary" title="导出 JSON 数据">
+                            📦 JSON
+                        </a>
+                    </div>
+                </div>
+
+                {% for tname, res in report.items() %}
+                {% if res.has_change %}
+                <div class="report-card">
+                    <div class="report-table-name">{{ tname }}</div>
+                    <div class="report-row"><span class="report-label">记录数：</span><span class="report-val">{{ res.pre_count }} → {{ res.post_count }}</span></div>
+                    {% if res.insert_cnt > 0 %}
+                    <div class="report-row report-insert"><span class="report-label">新增 ({{ res.insert_cnt }})：</span><span class="report-val">{{ res.insert_ids[:20] }}{% if res.insert_ids|length > 20 %} ...{% endif %}</span></div>
+                    {% endif %}
+                    {% if res.soft_del_cnt > 0 %}
+                    <div class="report-row report-softdel"><span class="report-label">软删除 ({{ res.soft_del_cnt }})：</span><span class="report-val">{{ res.soft_del_ids[:20] }}{% if res.soft_del_ids|length > 20 %} ...{% endif %}</span></div>
+                    {% endif %}
+                    {% if res.recover_cnt > 0 %}
+                    <div class="report-row report-recover"><span class="report-label">恢复 ({{ res.recover_cnt }})：</span><span class="report-val">{{ res.recover_ids[:20] }}{% if res.recover_ids|length > 20 %} ...{% endif %}</span></div>
+                    {% endif %}
+                    {% if res.normal_update_cnt > 0 %}
+                    <div class="report-row report-normal"><span class="report-label">普通更新 ({{ res.normal_update_cnt }})：</span><span class="report-val">{{ res.normal_update_ids[:20] }}{% if res.normal_update_ids|length > 20 %} ...{% endif %}</span></div>
+                    {% endif %}
+                    {% if res.physical_del_cnt > 0 %}
+                    <div class="report-row report-phy"><span class="report-label">物理删除 ({{ res.physical_del_cnt }})：</span></div>
+                    {% endif %}
+                </div>
+                {% endif %}
+                {% endfor %}
+            {% elif task.status == 'done' %}
+                <p class="text-muted text-center py-3">所有表均无变更</p>
+            {% elif task.status == 'pre_done' %}
+                <p class="text-muted text-center py-3">等待采集后快照...</p>
+            {% else %}
+                <p class="text-muted text-center py-3">等待采集前快照</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function testConn(connId) {
+    fetch(`/tools/pg-diff/conn/${connId}/test`, {method: 'POST'})
+        .then(r => r.json())
+        .then(data => {
+            if (data.ok) {
+                alert('连接成功！\n' + data.version);
+            } else {
+                alert('连接失败：' + data.error);
+            }
+        });
+}
+
+// 复制变更表名
+function copyTableNames() {
+    const tableNames = {{ (changed_tables if changed_tables is defined else [])|tojson }};
+    const text = tableNames.join(', ');
+    navigator.clipboard.writeText(text).then(() => {
+        const btn = event.target.closest('button');
+        const orig = btn.innerHTML;
+        btn.innerHTML = '✅ 已复制';
+        btn.classList.replace('btn-outline-primary', 'btn-success');
+        setTimeout(() => {
+            btn.innerHTML = orig;
+            btn.classList.replace('btn-success', 'btn-outline-primary');
+        }, 1500);
+    });
+}
+
+// 新建任务时，将文本转为 JSON
+document.querySelector('#newTaskModal form').addEventListener('submit', function(e) {
+    const raw = this.querySelector('[name=watch_tables_raw]').value;
+    const tables = [];
+    raw.split('\n').forEach(line => {
+        line = line.trim();
+        if (!line) return;
+        const parts = line.split(',');
+        if (parts.length >= 2) {
+            tables.push({table: parts[0].trim(), pk: parts[1].trim()});
+        }
+    });
+    document.getElementById('watchTablesJson').value = JSON.stringify(tables);
+});
+</script>
+{% endblock %}

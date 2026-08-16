@@ -1,0 +1,6 @@
+# 全局配置
+app:
+  current_env: "Test"
+
+database:
+  url: "sqlite:///./test_workspace.db"

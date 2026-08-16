@@ -1,0 +1,315 @@
+{% extends "base.html" %}
+{% block title %}网址导航 - 测试工作台{% endblock %}
+
+{% block extra_head %}
+<style>
+    .nav-card {
+        border: 1px solid #e8ecf1;
+        border-radius: 12px;
+        padding: 1rem 1.2rem;
+        background: #fff;
+        transition: all 0.2s ease;
+        height: 100%;
+    }
+    .nav-card:hover {
+        box-shadow: 0 4px 16px rgba(67, 97, 238, 0.1);
+        border-color: var(--primary);
+        transform: translateY(-2px);
+    }
+    .nav-card .nav-name {
+        font-weight: 600;
+        font-size: 0.95rem;
+        color: #1e293b;
+        margin-bottom: 0.4rem;
+    }
+    .nav-card .nav-url {
+        font-size: 0.8rem;
+        color: var(--primary);
+        word-break: break-all;
+        margin-bottom: 0.5rem;
+    }
+    .nav-card .nav-url a {
+        text-decoration: none;
+    }
+    .nav-card .nav-url a:hover {
+        text-decoration: underline;
+    }
+    .nav-card .nav-cred {
+        font-size: 0.8rem;
+        color: #475569;
+        background: #f8fafc;
+        border-radius: 6px;
+        padding: 0.4rem 0.6rem;
+        margin-bottom: 0.4rem;
+    }
+    .nav-card .nav-cred span {
+        font-family: 'Courier New', monospace;
+    }
+    .nav-card .nav-notes {
+        font-size: 0.78rem;
+        color: #94a3b8;
+        margin-top: 0.3rem;
+    }
+    .nav-card .nav-actions {
+        display: flex;
+        gap: 0.3rem;
+        margin-top: 0.6rem;
+    }
+    .category-badge {
+        font-size: 0.7rem;
+        padding: 0.15em 0.5em;
+        border-radius: 4px;
+        font-weight: 500;
+    }
+    .cat-环境地址 { background: #dbeafe; color: #1d4ed8; }
+    .cat-下载链接 { background: #dcfce7; color: #15803d; }
+    .cat-工具链接 { background: #fef3c7; color: #b45309; }
+    .cat-其他 { background: #f3f4f6; color: #6b7280; }
+
+    .filter-bar .btn.active {
+        background: var(--primary);
+        color: #fff;
+        border-color: var(--primary);
+    }
+    .empty-state {
+        text-align: center;
+        padding: 4rem 2rem;
+        color: #94a3b8;
+    }
+    .empty-state .empty-icon {
+        font-size: 3rem;
+        margin-bottom: 1rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- 页面标题 -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="page-header">
+        <h2>🔗 网址导航</h2>
+        <p class="text-muted mb-0">快速访问测试环境、下载链接和常用工具</p>
+    </div>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addModal">
+        + 添加链接
+    </button>
+</div>
+
+<!-- 筛选栏 -->
+<div class="filter-bar d-flex gap-2 mb-3 flex-wrap align-items-center">
+    <a href="{{ url_for('nav.nav_list', search=search) }}"
+       class="btn btn-sm btn-outline-secondary {% if not current_category %}active{% endif %}">全部</a>
+    {% for cat in categories %}
+    <a href="{{ url_for('nav.nav_list', category=cat, search=search) }}"
+       class="btn btn-sm btn-outline-secondary {% if current_category == cat %}active{% endif %}">{{ cat }}</a>
+    {% endfor %}
+    <form class="d-flex ms-auto gap-2" method="GET">
+        <input type="text" name="search" class="form-control form-control-sm" style="width: 200px;"
+               placeholder="搜索名称/网址..." value="{{ search }}">
+        {% if current_category %}
+        <input type="hidden" name="category" value="{{ current_category }}">
+        {% endif %}
+        <button type="submit" class="btn btn-sm btn-outline-primary">搜索</button>
+    </form>
+</div>
+
+<!-- 链接列表 -->
+{% if links %}
+<div class="row g-3">
+    {% for link in links %}
+    <div class="col-md-6 col-lg-4">
+        <div class="nav-card">
+            <div class="d-flex justify-content-between align-items-start">
+                <div class="nav-name">
+                    <a href="{{ link.url }}" target="_blank" class="text-decoration-none text-dark">{{ link.name }}</a>
+                </div>
+                <span class="category-badge cat-{{ link.category }}">{{ link.category }}</span>
+            </div>
+            <div class="nav-url">
+                <a href="{{ link.url }}" target="_blank">{{ link.url }}</a>
+            </div>
+            {% if link.username or link.password %}
+            <div class="nav-cred">
+                {% if link.username %}
+                <div>账号：<span>{{ link.username }}</span>
+                    <button class="btn btn-sm btn-link p-0 ms-1" onclick="copyText('{{ link.username }}')" title="复制">📋</button>
+                </div>
+                {% endif %}
+                {% if link.password %}
+                <div>密码：<span>{{ link.password }}</span>
+                    <button class="btn btn-sm btn-link p-0 ms-1" onclick="copyText('{{ link.password }}')" title="复制">📋</button>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+            {% if link.notes %}
+            <div class="nav-notes">📝 {{ link.notes }}</div>
+            {% endif %}
+            <div class="nav-actions">
+                <button class="btn btn-sm btn-outline-primary" onclick="editLink({{ link.id }})">编辑</button>
+                <form method="POST" action="{{ url_for('nav.nav_delete', link_id=link.id) }}"
+                      onsubmit="return confirm('确定删除「{{ link.name }}」？')">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="empty-icon">🔗</div>
+    <p>暂无导航链接</p>
+    <p class="small">点击右上角「添加链接」开始记录常用网址</p>
+</div>
+{% endif %}
+
+<!-- 添加弹窗 -->
+<div class="modal fade" id="addModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('nav.nav_add') }}">
+                <div class="modal-header">
+                    <h5 class="modal-title">添加链接</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">名称 <span class="text-danger">*</span></label>
+                        <input type="text" name="name" class="form-control" required placeholder="如：DEV 测试环境">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">网址 <span class="text-danger">*</span></label>
+                        <input type="url" name="url" class="form-control" required placeholder="https://...">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">分类</label>
+                        <select name="category" class="form-select">
+                            {% for cat in categories %}
+                            <option value="{{ cat }}">{{ cat }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="row">
+                        <div class="col-6 mb-3">
+                            <label class="form-label">账号</label>
+                            <input type="text" name="username" class="form-control" placeholder="登录账号">
+                        </div>
+                        <div class="col-6 mb-3">
+                            <label class="form-label">密码</label>
+                            <input type="text" name="password" class="form-control" placeholder="登录密码">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">备注</label>
+                        <textarea name="notes" class="form-control" rows="2" placeholder="补充说明"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">排序权重</label>
+                        <input type="number" name="sort_order" class="form-control" value="0" min="0">
+                        <small class="text-muted">数字越小越靠前</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">添加</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 编辑弹窗 -->
+<div class="modal fade" id="editModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" id="editForm">
+                <div class="modal-header">
+                    <h5 class="modal-title">编辑链接</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">名称 <span class="text-danger">*</span></label>
+                        <input type="text" name="name" id="edit-name" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">网址 <span class="text-danger">*</span></label>
+                        <input type="url" name="url" id="edit-url" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">分类</label>
+                        <select name="category" id="edit-category" class="form-select">
+                            {% for cat in categories %}
+                            <option value="{{ cat }}">{{ cat }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="row">
+                        <div class="col-6 mb-3">
+                            <label class="form-label">账号</label>
+                            <input type="text" name="username" id="edit-username" class="form-control">
+                        </div>
+                        <div class="col-6 mb-3">
+                            <label class="form-label">密码</label>
+                            <input type="text" name="password" id="edit-password" class="form-control">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">备注</label>
+                        <textarea name="notes" id="edit-notes" class="form-control" rows="2"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">排序权重</label>
+                        <input type="number" name="sort_order" id="edit-sort-order" class="form-control" min="0">
+                        <small class="text-muted">数字越小越靠前</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function editLink(id) {
+    fetch(`/nav/${id}/detail`)
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('editForm').action = `/nav/${id}/edit`;
+            document.getElementById('edit-name').value = data.name;
+            document.getElementById('edit-url').value = data.url;
+            document.getElementById('edit-category').value = data.category || '其他';
+            document.getElementById('edit-username').value = data.username;
+            document.getElementById('edit-password').value = data.password;
+            document.getElementById('edit-notes').value = data.notes;
+            document.getElementById('edit-sort-order').value = data.sort_order;
+            new bootstrap.Modal(document.getElementById('editModal')).show();
+        });
+}
+
+function copyText(text) {
+    navigator.clipboard.writeText(text).then(() => {
+        showToast('已复制到剪贴板', 'success');
+    });
+}
+
+function showToast(message, type) {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `toast align-center bg-${type === 'success' ? 'success' : 'danger'} text-white border-0`;
+    toast.setAttribute('role', 'alert');
+    toast.innerHTML = `<div class="d-flex"><div class="toast-body">${message}</div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>`;
+    container.appendChild(toast);
+    const bsToast = new bootstrap.Toast(toast, { delay: 2000 });
+    bsToast.show();
+    toast.addEventListener('hidden.bs.toast', () => toast.remove());
+}
+</script>
+{% endblock %}

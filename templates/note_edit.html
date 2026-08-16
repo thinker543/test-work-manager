@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+{% block title %}{% if note %}编辑笔记{% else %}新建笔记{% endif %} - 测试工作台{% endblock %}
+
+{% block extra_head %}
+<style>
+    .editor-container {
+        display: flex;
+        gap: 1rem;
+        height: calc(100vh - 280px);
+        min-height: 400px;
+    }
+    .editor-pane, .preview-pane {
+        flex: 1;
+        border: 1px solid #e8ecf1;
+        border-radius: 12px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+    }
+    .pane-header {
+        padding: 0.6rem 1rem;
+        background: #f8fafc;
+        border-bottom: 1px solid #e8ecf1;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #475569;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+    .editor-pane textarea {
+        flex: 1;
+        border: none;
+        padding: 1rem;
+        font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+        font-size: 0.85rem;
+        line-height: 1.6;
+        resize: none;
+        outline: none;
+        background: #fff;
+    }
+    .editor-pane textarea.drag-over {
+        background: #f0f4ff;
+        border: 2px dashed var(--primary);
+    }
+    .upload-hint {
+        font-size: 0.75rem;
+        color: #94a3b8;
+        padding: 0.4rem 1rem;
+        background: #fafbff;
+        border-top: 1px solid #f1f5f9;
+    }
+    .preview-pane .preview-content {
+        flex: 1;
+        padding: 1rem 1.2rem;
+        overflow-y: auto;
+        font-size: 0.88rem;
+        line-height: 1.7;
+        color: #1e293b;
+    }
+    .preview-content h1 { font-size: 1.5rem; font-weight: 700; margin: 1rem 0 0.5rem; border-bottom: 2px solid #e8ecf1; padding-bottom: 0.3rem; }
+    .preview-content h2 { font-size: 1.3rem; font-weight: 600; margin: 0.8rem 0 0.4rem; }
+    .preview-content h3 { font-size: 1.1rem; font-weight: 600; margin: 0.6rem 0 0.3rem; }
+    .preview-content code {
+        background: #f1f5f9;
+        padding: 0.15em 0.4em;
+        border-radius: 4px;
+        font-size: 0.85em;
+        font-family: 'JetBrains Mono', monospace;
+    }
+    .preview-content pre {
+        background: #1e293b;
+        color: #e2e8f0;
+        padding: 1rem;
+        border-radius: 8px;
+        overflow-x: auto;
+        font-size: 0.82rem;
+        line-height: 1.5;
+    }
+    .preview-content pre code {
+        background: transparent;
+        color: inherit;
+        padding: 0;
+    }
+    .preview-content blockquote {
+        border-left: 3px solid var(--primary);
+        padding: 0.5rem 1rem;
+        margin: 0.5rem 0;
+        background: #f8fafc;
+        color: #475569;
+    }
+    .preview-content table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 0.5rem 0;
+    }
+    .preview-content th, .preview-content td {
+        border: 1px solid #e8ecf1;
+        padding: 0.4rem 0.6rem;
+        text-align: left;
+    }
+    .preview-content th { background: #f8fafc; font-weight: 600; }
+    .preview-content ul, .preview-content ol { padding-left: 1.5rem; }
+    .preview-content li { margin-bottom: 0.2rem; }
+    .preview-content a { color: var(--primary); }
+    .preview-content img { max-width: 100%; border-radius: 8px; }
+    .preview-content hr { border: none; border-top: 1px solid #e8ecf1; margin: 1rem 0; }
+
+    .meta-bar {
+        display: flex;
+        gap: 1rem;
+        margin-bottom: 1rem;
+        align-items: center;
+    }
+    .meta-bar .form-control {
+        font-size: 0.85rem;
+    }
+
+    @media (max-width: 768px) {
+        .editor-container {
+            flex-direction: column;
+            height: auto;
+        }
+        .editor-pane, .preview-pane {
+            min-height: 300px;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- 页面标题 -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="page-header">
+        <h2>{% if note %}✏️ 编辑笔记{% else %}📝 新建笔记{% endif %}</h2>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('notes.note_list') }}" class="btn btn-outline-secondary">← 返回列表</a>
+        <button type="submit" form="noteForm" class="btn btn-primary">💾 保存</button>
+    </div>
+</div>
+
+<form id="noteForm" method="POST">
+    <!-- 元信息栏 -->
+    <div class="meta-bar">
+        <div class="flex-grow-1">
+            <input type="text" name="title" class="form-control" placeholder="笔记标题"
+                   value="{{ title }}" required>
+        </div>
+        <div style="width: 250px;">
+            <input type="text" name="tags" class="form-control" placeholder="标签（逗号分隔）"
+                   value="{{ tags }}">
+        </div>
+    </div>
+
+    <!-- 编辑器 + 预览 -->
+    <div class="editor-container">
+        <div class="editor-pane">
+            <div class="pane-header">✍️ Markdown 编辑</div>
+            <textarea name="content" id="editor" placeholder="在这里输入 Markdown 内容...
+
+支持贴图：
+• 直接粘贴截图 (Ctrl+V)
+• 拖拽图片到编辑区">{{ content }}</textarea>
+            <div class="upload-hint">💡 支持粘贴截图 (Ctrl+V) 或拖拽图片到编辑区</div>
+        </div>
+        <div class="preview-pane">
+            <div class="pane-header">👁️ 实时预览</div>
+            <div class="preview-content" id="preview"></div>
+        </div>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+    const editor = document.getElementById('editor');
+    const preview = document.getElementById('preview');
+
+    function updatePreview() {
+        const text = editor.value;
+        if (!text.trim()) {
+            preview.innerHTML = '<p style="color: #94a3b8;">预览区域...</p>';
+            return;
+        }
+        preview.innerHTML = marked.parse(text);
+    }
+
+    // 实时预览
+    editor.addEventListener('input', updatePreview);
+    updatePreview();
+
+    // Tab 键支持缩进
+    editor.addEventListener('keydown', function(e) {
+        if (e.key === 'Tab') {
+            e.preventDefault();
+            const start = this.selectionStart;
+            const end = this.selectionEnd;
+            this.value = this.value.substring(0, start) + '    ' + this.value.substring(end);
+            this.selectionStart = this.selectionEnd = start + 4;
+            updatePreview();
+        }
+    });
+
+    // ========== 图片上传 ==========
+    function uploadImage(file) {
+        const formData = new FormData();
+        formData.append('image', file);
+
+        // 插入占位符
+        const cursorPos = editor.selectionStart;
+        const placeholder = '\n![上传中...]()\n';
+        editor.value = editor.value.substring(0, cursorPos) + placeholder + editor.value.substring(cursorPos);
+        updatePreview();
+
+        fetch('/notes/upload', {
+            method: 'POST',
+            body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.url) {
+                const mdImage = `\n![${data.filename}](${data.url})\n`;
+                editor.value = editor.value.replace(placeholder, mdImage);
+                updatePreview();
+            } else {
+                editor.value = editor.value.replace(placeholder, `\n[上传失败: ${data.error || '未知错误'}]\n`);
+                updatePreview();
+            }
+        })
+        .catch(err => {
+            editor.value = editor.value.replace(placeholder, `\n[上传失败: ${err.message}]\n`);
+            updatePreview();
+        });
+    }
+
+    // 粘贴图片
+    editor.addEventListener('paste', function(e) {
+        const items = e.clipboardData.items;
+        for (let item of items) {
+            if (item.type.startsWith('image/')) {
+                e.preventDefault();
+                const file = item.getAsFile();
+                uploadImage(file);
+                return;
+            }
+        }
+    });
+
+    // 拖拽图片
+    editor.addEventListener('dragover', function(e) {
+        e.preventDefault();
+        editor.classList.add('drag-over');
+    });
+
+    editor.addEventListener('dragleave', function(e) {
+        editor.classList.remove('drag-over');
+    });
+
+    editor.addEventListener('drop', function(e) {
+        e.preventDefault();
+        editor.classList.remove('drag-over');
+
+        const files = e.dataTransfer.files;
+        for (let file of files) {
+            if (file.type.startsWith('image/')) {
+                uploadImage(file);
+            }
+        }
+    });
+</script>
+{% endblock %}

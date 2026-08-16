@@ -1,0 +1,490 @@
+{% extends "base.html" %}
+{% block title %}{{ plan.name }} - 测试计划{% endblock %}
+
+{% block content %}
+<!-- Flash 消息 -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+{% for category, message in messages %}
+<div class="alert alert-{{ 'danger' if category == 'danger' else 'success' if category == 'success' else 'warning' }} alert-dismissible fade show">
+    {{ message }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endfor %}
+{% endif %}
+{% endwith %}
+
+<!-- 计划信息头部 -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-start">
+            <div>
+                <h3 class="fw-bold mb-2">📋 {{ plan.name }}</h3>
+                <div class="d-flex gap-2 flex-wrap">
+                    <span class="badge bg-light text-muted border">🏷️ {{ plan.sprint or '未关联' }}</span>
+                    <span class="badge bg-light text-muted border">👤 {{ plan.owner or '未分配' }}</span>
+                    <span class="badge bg-light text-muted border">🌍 {{ plan.environment or '未知' }}</span>
+                    {% if plan.plan_type %}<span class="badge bg-light text-muted border">{{ plan.plan_type }}</span>{% endif %}
+                    <span class="badge bg-light text-muted border">● {{ plan.status.value }}</span>
+                </div>
+                {% if plan.description %}
+                <p class="text-muted mt-2 mb-0 small">{{ plan.description }}</p>
+                {% endif %}
+            </div>
+            <a href="{{ url_for('plans.plan_list') }}" class="btn btn-outline-secondary btn-sm">← 返回列表</a>
+        </div>
+
+        <!-- 统计 -->
+        {% set total = plan.plan_cases|length %}
+        {% set passed = plan.plan_cases|selectattr('execution_status.value', 'equalto', '通过')|list|length %}
+        {% set progress = (passed / total * 100)|round(1) if total > 0 else 0 %}
+        <div class="row g-3 mt-3">
+            <div class="col-md-8">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="progress flex-grow-1" style="height: 10px;">
+                        <div class="progress-bar bg-success" style="width: {{ progress }}%"></div>
+                    </div>
+                    <span class="text-muted small text-nowrap">通过率 {{ progress }}% ({{ passed }}/{{ total }})</span>
+                </div>
+            </div>
+            <div class="col-md-4 text-end">
+                <span class="badge bg-primary fs-6">{{ total }} 条用例</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 导航 -->
+<ul class="nav nav-tabs mb-0" role="tablist">
+    <li class="nav-item">
+        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-add" type="button">➕ 添加用例</button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-cases" type="button">📋 当前用例 ({{ total }})</button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-logs" type="button">📝 测试记录</button>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <!-- ==================== Tab 1: 添加用例 ==================== -->
+    <div class="tab-pane fade show active" id="tab-add">
+        <div class="card border-0 shadow-sm border-top-0" style="border-top-left-radius:0;border-top-right-radius:0;">
+            <div class="card-body p-4">
+                {% if available_cases %}
+                <form action="{{ url_for('plans.plan_case_add', plan_id=plan.id) }}" method="POST">
+                    <!-- 筛选区 -->
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-4">
+                            <input type="text" id="filterSearch" class="form-control form-control-sm" 
+                                   placeholder="🔍 搜索标题或ID...">
+                        </div>
+                        <div class="col-md-3">
+                            <select id="filterModule" class="form-select form-select-sm">
+                                <option value="">全部模块</option>
+                                {% set modules = [] %}
+                                {% for case in available_cases %}
+                                    {% if case.module and case.module not in modules %}
+                                        {% set _ = modules.append(case.module) %}
+                                        <option value="{{ case.module }}">{{ case.module }}</option>
+                                    {% endif %}
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <select id="filterPriority" class="form-select form-select-sm">
+                                <option value="">全部优先级</option>
+                                <option value="P0 - 致命">P0</option>
+                                <option value="P1 - 严重">P1</option>
+                                <option value="P2 - 一般">P2</option>
+                                <option value="P3 - 轻微">P3</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 text-end">
+                            <button type="button" class="btn btn-sm btn-outline-primary me-2" onclick="selectAllFiltered()">
+                                ✓ 全选当前筛选结果
+                            </button>
+                            <small class="text-muted" id="visibleCount">共 {{ available_cases|length }} 条</small>
+                        </div>
+                    </div>
+                    
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle" id="caseTable">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width:40px"><input type="checkbox" id="selectAllCases" class="form-check-input"></th>
+                                    <th>标题</th>
+                                    <th style="width:80px">优先级</th>
+                                    <th style="width:150px">模块</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for case in available_cases %}
+                                {% set p_level, p_colors = get_priority_colors(case.priority) %}
+                                <tr>
+                                    <td><input type="checkbox" name="case_ids" value="{{ case.id }}" class="form-check-input case-checkbox"></td>
+                                    <td>{{ case.title }}</td>
+                                    <td><span class="badge" style="background:{{ p_colors.bg }};color:{{ p_colors.color }};">{{ p_level }}</span></td>
+                                    <td class="text-muted small">{{ case.module or '' }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between align-items-center mt-3">
+                        <div>
+                            <span class="text-muted small">已选择: <strong id="selectedCount">0</strong> 条</span>
+                        </div>
+                        <div>
+                            <button type="submit" class="btn btn-primary btn-sm">
+                                ✓ 添加到计划
+                            </button>
+                        </div>
+                    </div>
+                </form>
+                {% else %}
+                <div class="text-center py-4 text-muted">
+                    <p class="mb-1">🎉 所有用例已添加到计划中</p>
+                    <small>或用例库为空，请先导入 XMind</small>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== Tab 2: 当前用例 ==================== -->
+    <div class="tab-pane fade" id="tab-cases">
+        <div class="card border-0 shadow-sm border-top-0" style="border-top-left-radius:0;border-top-right-radius:0;">
+            <div class="card-body p-4">
+                {% if plan.plan_cases %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width:120px">执行状态</th>
+                                <th>用例信息</th>
+                                <th style="width:120px">机器</th>
+                                <th style="width:120px">系统</th>
+                                <th style="width:120px">浏览器</th>
+                                <th style="width:150px">实际结果</th>
+                                <th style="width:50px"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for pc in plan.plan_cases %}
+                            {% set p_level, p_colors = get_priority_colors(pc.case.priority) %}
+                            <tr>
+                                <!-- 执行状态 -->
+                                <td>
+                                    <select class="form-select form-select-sm"
+                                            onchange="updateStatus({{ plan.id }}, {{ pc.id }}, this)">
+                                        {% for s in status_options %}
+                                        <option value="{{ s }}" {% if pc.execution_status.value == s %}selected{% endif %}>{{ s }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </td>
+                                <!-- 用例信息 -->
+                                <td>
+                                    <div class="fw-bold small">{{ pc.case.title }}</div>
+                                    <span class="badge" style="background:{{ p_colors.bg }};color:{{ p_colors.color }};">{{ p_level }}</span>
+                                    <small class="text-muted ms-1">{{ pc.case.module or '' }}</small>
+                                </td>
+                                <!-- 机器 -->
+                                <td>
+                                    <input type="text" class="form-control form-control-sm" name="machine_name"
+                                           value="{{ pc.machine_name or '' }}" placeholder="机器名/IP"
+                                           form="env_form_{{ pc.id }}"
+                                           onchange="updateEnvField({{ plan.id }}, {{ pc.id }}, 'machine_name', this.value)">
+                                </td>
+                                <!-- 系统 -->
+                                <td>
+                                    <input type="text" class="form-control form-control-sm" name="os_system"
+                                           value="{{ pc.os_system or '' }}" placeholder="OS/版本"
+                                           form="env_form_{{ pc.id }}"
+                                           onchange="updateEnvField({{ plan.id }}, {{ pc.id }}, 'os_system', this.value)">
+                                </td>
+                                <!-- 浏览器 -->
+                                <td>
+                                    <input type="text" class="form-control form-control-sm" name="browser"
+                                           value="{{ pc.browser or '' }}" placeholder="浏览器/版本"
+                                           form="env_form_{{ pc.id }}"
+                                           onchange="updateEnvField({{ plan.id }}, {{ pc.id }}, 'browser', this.value)">
+                                </td>
+                                <!-- 实际结果 -->
+                                <td>
+                                    <input type="text" class="form-control form-control-sm" name="actual_result"
+                                           value="{{ pc.actual_result or '' }}" placeholder="测试结果"
+                                           form="env_form_{{ pc.id }}"
+                                           onchange="updateEnvField({{ plan.id }}, {{ pc.id }}, 'actual_result', this.value)">
+                                </td>
+                                <!-- 移除 -->
+                                <td>
+                                    <form action="{{ url_for('plans.plan_case_remove', plan_id=plan.id, pc_id=pc.id) }}" method="POST" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger border-0" title="移除"
+                                                onclick="return confirm('确定移除此用例？')">❌</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            <!-- 隐藏的环境表单（用于 AJAX 提交时收集所有字段） -->
+                            <tr class="d-none">
+                                <td colspan="7">
+                                    <form id="env_form_{{ pc.id }}" style="display:none;">
+                                        <input type="hidden" name="machine_name" value="{{ pc.machine_name or '' }}">
+                                        <input type="hidden" name="os_system" value="{{ pc.os_system or '' }}">
+                                        <input type="hidden" name="browser" value="{{ pc.browser or '' }}">
+                                        <input type="hidden" name="actual_result" value="{{ pc.actual_result or '' }}">
+                                        <input type="hidden" name="env_notes" value="{{ pc.env_notes or '' }}">
+                                        <input type="hidden" name="bug_link" value="{{ pc.bug_link or '' }}">
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-4 text-muted">
+                    <p>📋 当前计划暂无用例，请去「添加用例」Tab 添加</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== Tab 3: 测试记录 ==================== -->
+    <div class="tab-pane fade" id="tab-logs">
+        <div class="card border-0 shadow-sm border-top-0" style="border-top-left-radius:0;border-top-right-radius:0;">
+            <div class="card-body p-4">
+                <!-- 新建记录表单 -->
+                <h6 class="mb-3 fw-bold">📝 新建测试记录</h6>
+                <form action="{{ url_for('plans.plan_log_create', plan_id=plan.id) }}" method="POST" enctype="multipart/form-data">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <input type="text" name="machine_name" class="form-control" placeholder="🖥️ 机器名称 / IP">
+                        </div>
+                        <div class="col-md-4">
+                            <input type="text" name="os_system" class="form-control" placeholder="💻 操作系统 / 版本">
+                        </div>
+                        <div class="col-md-4">
+                            <input type="text" name="browser" class="form-control" placeholder="🌐 浏览器 / 版本">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <textarea name="content" class="form-control" rows="3" placeholder="记录测试现象、结论、发现的问题..."></textarea>
+                    </div>
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-8">
+                            <input type="file" name="images" class="form-control" multiple accept="image/*">
+                            <div class="form-text">支持 PNG / JPG 格式，可多选</div>
+                        </div>
+                        <div class="col-md-4">
+                            <button type="submit" class="btn btn-primary w-100">📝 提交记录</button>
+                        </div>
+                    </div>
+                </form>
+
+                <hr class="my-4">
+
+                <!-- 历史记录列表 -->
+                <h6 class="mb-3 fw-bold">📜 历史记录 ({{ logs|length }})</h6>
+                {% if logs %}
+                    {% for log in logs %}
+                    <div class="card log-card mb-3">
+                        <div class="card-body py-3">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div class="log-env">
+                                    <small class="text-muted">
+                                        {{ log.created_at.strftime('%Y-%m-%d %H:%M') if log.created_at else '' }}
+                                    </small>
+                                    <div class="d-flex gap-2 mt-1 flex-wrap">
+                                        {% if log.machine_name %}<span class="badge bg-light text-muted border">🖥️ {{ log.machine_name }}</span>{% endif %}
+                                        {% if log.os_system %}<span class="badge bg-light text-muted border">💻 {{ log.os_system }}</span>{% endif %}
+                                        {% if log.browser %}<span class="badge bg-light text-muted border">🌐 {{ log.browser }}</span>{% endif %}
+                                    </div>
+                                </div>
+                                <form action="{{ url_for('plans.plan_log_delete', log_id=log.id) }}" method="POST">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger border-0"
+                                            onclick="return confirm('确定删除此记录？')">🗑️</button>
+                                </form>
+                            </div>
+                            {% if log.content %}
+                            <div class="mt-2" style="white-space: pre-wrap; font-size: 0.9rem; color: #374151;">{{ log.content }}</div>
+                            {% endif %}
+                            {% if log.image_paths %}
+                            <div class="log-images mt-2 d-flex gap-2 flex-wrap">
+                                {% for path in log.image_paths | from_json %}
+                                <img src="/uploads/{{ path | relative_path }}" alt="截图" style="max-width:200px;max-height:150px;object-fit:cover;"
+                                     onclick="window.open(this.src)">
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-center py-4 text-muted">
+                        <p>📝 暂无测试记录</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// ========== 用例筛选和全选功能 ==========
+
+// 初始化
+let allCases = [];
+let filteredCases = [];
+
+// 页面加载时收集所有用例数据
+document.addEventListener('DOMContentLoaded', function() {
+    const rows = document.querySelectorAll('#caseTable tbody tr');
+    rows.forEach((row, index) => {
+        const checkbox = row.querySelector('.case-checkbox');
+        const title = row.cells[1].textContent.trim();
+        const priorityCell = row.cells[2];
+        const moduleCell = row.cells[3];
+        
+        // 提取优先级（从 badge 的文本）
+        const priorityBadge = priorityCell.querySelector('.badge');
+        const priority = priorityBadge ? priorityBadge.textContent.trim() : '';
+        
+        // 提取模块
+        const module = moduleCell.textContent.trim();
+        
+        allCases.push({
+            id: parseInt(checkbox.value),
+            title: title,
+            priority: priority,
+            module: module,
+            row: row
+        });
+    });
+    
+    filteredCases = [...allCases];
+    updateCounts();
+});
+
+// 监听筛选条件变化
+document.getElementById('filterSearch')?.addEventListener('input', applyFilters);
+document.getElementById('filterModule')?.addEventListener('change', applyFilters);
+document.getElementById('filterPriority')?.addEventListener('change', applyFilters);
+
+// 应用筛选
+function applyFilters() {
+    const search = document.getElementById('filterSearch').value.toLowerCase();
+    const module = document.getElementById('filterModule').value;
+    const priority = document.getElementById('filterPriority').value;
+    
+    filteredCases = allCases.filter(c => {
+        // 搜索匹配
+        const matchSearch = !search || 
+                           c.title.toLowerCase().includes(search) || 
+                           c.id.toString().includes(search);
+        
+        // 模块匹配
+        const matchModule = !module || c.module === module;
+        
+        // 优先级匹配
+        const matchPriority = !priority || c.priority.includes(priority.split(' - ')[0]);
+        
+        return matchSearch && matchModule && matchPriority;
+    });
+    
+    // 更新表格显示
+    updateTableDisplay();
+    updateCounts();
+}
+
+// 更新表格显示
+function updateTableDisplay() {
+    // 隐藏所有行
+    allCases.forEach(c => {
+        c.row.style.display = 'none';
+    });
+    
+    // 显示筛选后的行
+    filteredCases.forEach(c => {
+        c.row.style.display = '';
+    });
+}
+
+// 更新计数
+function updateCounts() {
+    document.getElementById('visibleCount').textContent = `共 ${filteredCases.length} 条`;
+    updateSelectedCount();
+}
+
+// 更新已选择数量
+function updateSelectedCount() {
+    const selected = Array.from(document.querySelectorAll('.case-checkbox:checked'))
+                         .map(cb => parseInt(cb.value));
+    document.getElementById('selectedCount').textContent = selected.length;
+}
+
+// 全选当前筛选结果
+function selectAllFiltered() {
+    // 取消所有选择
+    document.querySelectorAll('.case-checkbox').forEach(cb => cb.checked = false);
+    
+    // 选中当前可见的用例
+    filteredCases.forEach(c => {
+        const checkbox = c.row.querySelector('.case-checkbox');
+        if (checkbox) checkbox.checked = true;
+    });
+    
+    updateSelectedCount();
+}
+
+// 监听复选框变化
+const selectAllCheckbox = document.getElementById('selectAllCases');
+if (selectAllCheckbox) {
+    selectAllCheckbox.addEventListener('change', function() {
+        document.querySelectorAll('.case-checkbox').forEach(cb => cb.checked = this.checked);
+        updateSelectedCount();
+    });
+}
+
+// 监听单个复选框变化
+document.addEventListener('change', function(e) {
+    if (e.target.classList.contains('case-checkbox')) {
+        updateSelectedCount();
+    }
+});
+
+// ========== 原有功能保留 ==========
+
+// 执行状态更新
+function updateStatus(planId, pcId, select) {
+    const status = select.value;
+    const executor = prompt('请输入执行人（可选）:', '');
+    
+    fetch(`/plans/${planId}/cases/${pcId}/status`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: `status=${encodeURIComponent(status)}&executor=${encodeURIComponent(executor || '')}`
+    }).then(() => {
+        window.location.reload();
+    });
+}
+
+// 环境信息更新
+function updateEnv(planId, pcId) {
+    const form = document.getElementById(`envForm-${pcId}`);
+    const formData = new FormData(form);
+    
+    fetch(`/plans/${planId}/cases/${pcId}/env`, {
+        method: 'POST',
+        body: formData
+    }).then(() => {
+        showToast('✅ 环境信息已保存', 'success');
+    });
+}
+</script>
+{% endblock %}
